@@ -11,7 +11,7 @@ from playwright.async_api import async_playwright
 
 async def catalog_daangn_item_to_folder(
     url: str,
-    base_dir: str = "catalogue_data",
+    base_dir: str = "c_data",
     krw_to_ghs_rate: float = 0.011,
 ):
     headers = {
