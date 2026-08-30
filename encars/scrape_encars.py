@@ -1,41 +1,65 @@
 import os
 import re
-from urllib.parse import urlparse
+from html import unescape
 import requests
 
-url = "https://fem.encar.com/cars/detail/41592608?listAdvType=share"
+url = "https://fem.encar.com/cars/detail/41970902?listAdvType=share&adnm=mo_detail_url"
 
 headers = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/120.0.0.0 Safari/537.36"
+    ),
+    "Referer": "https://fem.encar.com/",
 }
 
 response = requests.get(url, headers=headers)
+response.raise_for_status()
 
-# Extract image URLs using Regex
-img_urls = re.findall(
-    r'https?://[^\s"]+?\.(?:jpg|png|jpeg|webp)', response.text, re.IGNORECASE
+html = unescape(response.text)
+
+# Find the original Encar image paths
+image_paths = re.findall(
+    r'https://ci\.encar\.com/carpicture/[^"\']+?\.(?:jpg|jpeg|png|webp)',
+    html,
+    re.IGNORECASE
 )
 
-# Filter unique Encar vehicle photos
-car_photos = list(set([u for u in img_urls if "encar" in u.lower()]))
+# Remove duplicates
+image_paths = list(dict.fromkeys(image_paths))
 
 os.makedirs("car_images", exist_ok=True)
 
-for i, img_url in enumerate(car_photos):
-    # Extract extension directly from URL path (ignoring query parameters)
-    parsed_path = urlparse(img_url).path
-    ext = os.path.splitext(parsed_path)[1].lstrip(".").lower()
+for i, base_url in enumerate(image_paths, start=1):
 
-    # Fallback to jpg if extension parsing fails
-    if not ext:
-        ext = "jpg"
+    # Ask Encar's image server for the processed image
+    clean_url = (
+        base_url
+        + "?impolicy=heightRate"
+        + "&rh=768"
+        + "&cw=1280"
+        + "&ch=768"
+        + "&cg=Center"
+        + "&wtmk=https://ci.encar.com/wt_mark/w_mark_04.png"
+    )
 
-    img_res = requests.get(img_url, headers=headers)
+    print(f"Downloading {i}:")
+    print(clean_url)
 
-    if img_res.status_code == 200:
-        # Save raw binary stream to preserve exact quality
-        file_path = os.path.join("car_images", f"image_{i+1}.{ext}")
-        with open(file_path, "wb") as f:
-            f.write(img_res.content)
+    img_res = requests.get(
+        clean_url,
+        headers=headers,
+        timeout=30
+    )
 
-print(f"Downloaded {len(car_photos)} images with native file extensions.")
+    if img_res.status_code != 200:
+        print(f"  Failed: {img_res.status_code}")
+        continue
+
+    file_path = f"car_images/image_{i}.jpg"
+
+    with open(file_path, "wb") as f:
+        f.write(img_res.content)
+
+    print(f"  Saved: {file_path} ({len(img_res.content):,} bytes)")
